@@ -833,6 +833,7 @@ name = "cat-deformer"
 version = "0.1.0"
 dependencies = [
  "glam",
+ "gpui",
  "gpui-kit",
  "image",
 ]
