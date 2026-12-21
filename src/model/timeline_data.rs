@@ -1,6 +1,4 @@
-use serde::{Deserialize, Serialize};
-
-use crate::model::{KeyFrame, keyframe};
+use crate::model::KeyFrame;
 
 pub struct TimelineTrackData {
     pub pin_id: u32,

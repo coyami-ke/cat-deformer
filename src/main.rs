@@ -1,12 +1,27 @@
+use std::str::FromStr;
+
 use gpui::{AppContext, Bounds, Point, SharedString, Size, WindowBounds, WindowOptions, px, size};
 
-use crate::ui::{CatDeformer, main_theme};
+use crate::{
+    model::{Project, project},
+    ui::{CatDeformer, main_theme},
+};
 
 mod eval;
 mod model;
 mod ui;
 
 fn main() {
+    let path_to_png = r"C:\Users\user\AppData\Roaming\TUFHelper\Levels\Plum - R 3042\Star.png";
+    let path_to_adofai =
+        r"C:\Users\user\AppData\Roaming\TUFHelper\Levels\Plum - R 3042\main.adofai";
+
+    let project = Project::new(
+        String::from_str(path_to_adofai).unwrap(),
+        String::from_str(path_to_png).unwrap(),
+    );
+    project.unwrap().save();
+
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
 

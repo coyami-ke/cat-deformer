@@ -1,15 +1,94 @@
 use std::{
     fmt,
     fs::{self, File},
-    io::{self, Read},
+    io::{self, BufReader, BufWriter, Read, Write},
     path::{Path, PathBuf},
 };
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{AnimationTimeline, KeyFrame, Mesh2D};
+use crate::model::{AnimationTimeline, KeyFrame, Mesh2D, TimelineTrackData};
 
 pub const MESH2D_DEFAULT_GRID: u32 = 16;
+
+#[derive(Debug)]
+pub enum OpenError {
+    Io(io::Error),
+    Deserialize(serde_json::Error),
+    MissingParentDirectory(PathBuf),
+    ReadImageFailed {
+        path: PathBuf,
+        source: io::Error,
+    },
+    DecodeImageFailed {
+        path: PathBuf,
+        source: image::ImageError,
+    },
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(err) => write!(f, "failed to open project file: {err}"),
+            Self::Deserialize(err) => write!(f, "failed to parse project JSON: {err}"),
+            Self::MissingParentDirectory(path) => {
+                write!(
+                    f,
+                    "could not determine parent directory for {}",
+                    path.display()
+                )
+            }
+            Self::ReadImageFailed { path, source } => {
+                write!(f, "failed to read image {}: {source}", path.display())
+            }
+            Self::DecodeImageFailed { path, source } => {
+                write!(f, "failed to decode image {}: {source}", path.display())
+            }
+        }
+    }
+}
+
+impl std::error::Error for OpenError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(err) => Some(err),
+            Self::Deserialize(err) => Some(err),
+            Self::ReadImageFailed { source, .. } => Some(source),
+            Self::DecodeImageFailed { source, .. } => Some(source),
+            Self::MissingParentDirectory(_) => None,
+        }
+    }
+}
+
+impl From<io::Error> for OpenError {
+    fn from(err: io::Error) -> Self {
+        Self::Io(err)
+    }
+}
+
+impl From<serde_json::Error> for OpenError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Deserialize(err)
+    }
+}
+
+#[derive(Debug)]
+pub enum SaveError {
+    Serialize(serde_json::Error),
+    Io(io::Error),
+}
+
+impl From<serde_json::Error> for SaveError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Serialize(err)
+    }
+}
+
+impl From<io::Error> for SaveError {
+    fn from(err: io::Error) -> Self {
+        Self::Io(err)
+    }
+}
 
 #[derive(Debug)]
 pub enum ProjectError {
@@ -220,7 +299,75 @@ impl Project {
             },
         })
     }
-    pub fn save(&self) {
+
+    pub fn save(&self) -> Result<(), SaveError> {
         let dto = ProjectJsonDto::from_actual_project(self);
+        let json = serde_json::to_string_pretty(&dto)?;
+
+        let path = Path::new(&self.path_to_project);
+        let file = File::create(path)?;
+        let mut writer = BufWriter::new(file);
+
+        writer.write_all(json.as_bytes())?;
+        writer.flush()?;
+        Ok(())
+    }
+    pub fn open(path: String) -> Result<Project, OpenError> {
+        let project_path = Path::new(&path);
+        let directory = project_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."));
+
+        let file = File::open(project_path)?;
+        let reader = BufReader::new(file);
+        let dto: ProjectJsonDto = serde_json::from_reader(reader)?;
+
+        let image_path = directory.join(&dto.image_file);
+        let buffer = fs::read(&image_path).map_err(|source| OpenError::ReadImageFailed {
+            path: image_path.clone(),
+            source,
+        })?;
+        let image =
+            image::load_from_memory(&buffer).map_err(|source| OpenError::DecodeImageFailed {
+                path: image_path,
+                source,
+            })?;
+
+        let mesh = Mesh2D::from_size(
+            image.width(),
+            image.height(),
+            MESH2D_DEFAULT_GRID,
+            MESH2D_DEFAULT_GRID,
+        );
+
+        let mut tracks: Vec<TimelineTrackData> = dto
+            .animation
+            .tracks
+            .into_iter()
+            .map(|t| {
+                let mut keyframes = t.keyframes;
+                keyframes.sort_by_key(|k| k.frame);
+                let pin_id = t.pin_id;
+                TimelineTrackData {
+                    pin_id,
+                    label: Some(format!("Pin Point {pin_id}")),
+                    keyframes,
+                }
+            })
+            .collect();
+
+        Ok(Self {
+            mesh,
+            adofai_level_file: dto.adofai_level_file,
+            image_file: dto.image_file,
+            path_to_project: path,
+            animation: AnimationTimeline {
+                total_frames: dto.animation.total_frames,
+                fps: dto.animation.fps,
+                tracks,
+            },
+        })
     }
 }
