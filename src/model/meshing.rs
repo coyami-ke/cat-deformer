@@ -1,6 +1,6 @@
 use glam::Vec2;
 
-use crate::model::{PinPoint, Triangle};
+use crate::model::{EvaluatedPin, PinPoint, Triangle};
 
 const LN_1E4: f32 = 9.21034037;
 const TWO_LN_1E4: f32 = 2.0 * LN_1E4;
@@ -16,6 +16,15 @@ pub struct Mesh2D {
 }
 
 impl Mesh2D {
+    pub fn apply_eval_pins(&mut self, sampled: &[EvaluatedPin]) {
+        for pin in &mut self.pin_points {
+            if let Some(eval_pin) = sampled.iter().find(|s| s.pin_id == pin.id) {
+                pin.p = eval_pin.position;
+                pin.radius = eval_pin.radius;
+            }
+        }
+        self.calculate_weights();
+    }
     pub fn calculate_weights(&mut self) {
         let num_verts = self.p.len();
         let num_pins = self.pin_points.len();

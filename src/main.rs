@@ -1,32 +1,41 @@
-use std::time::Instant;
+use gpui::{AppContext, Bounds, Point, SharedString, Size, WindowBounds, WindowOptions, px, size};
 
-use glam::Vec2;
+use crate::ui::{CatDeformer, main_theme};
 
-use crate::model::{Mesh2D, PinPoint};
-
+mod eval;
 mod model;
+mod ui;
 
 fn main() {
-    use std::hint::black_box;
-    use std::time::Instant;
+    gpui_kit::application().run(move |cx| {
+        gpui_kit::init(cx);
 
-    let mut mesh = Mesh2D::from_size(512, 512, 32, 32);
-    let pins = 16;
-    for i in 0..pins {
-        let t = (i as f32) / (pins as f32);
-        mesh.pin_points.push(PinPoint::new(
-            glam::Vec2::new(t * 512.0, 0.0),
-            glam::Vec2::new(t * 512.0, 256.0),
-            32.0,
-        ));
-    }
+        let bounds = Bounds::centered(
+            None,
+            size(
+                px(main_theme::WINDOW_DEFAULT_WIDTH),
+                px(main_theme::WINDOW_DEFAULT_HEIGHT),
+            ),
+            cx,
+        );
 
-    let iters = 1_000;
-    let start = Instant::now();
-    for _ in 0..iters {
-        mesh.calculate_weights();
-        black_box(&mesh.p);
-    }
-    let elapsed = start.elapsed();
-    println!("avg per call: {:?}", elapsed / (iters as u32));
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(gpui::TitlebarOptions {
+                title: Some(SharedString::from("Cat Deformer")),
+                appears_transparent: false,
+                traffic_light_position: Some(Point {
+                    x: px(12.0),
+                    y: px(12.0),
+                }),
+            }),
+            window_min_size: Some(Size::new(px(800.0), px(500.0))),
+            app_id: Some("CatDeformer".to_string()),
+            ..Default::default()
+        };
+
+        gpui_kit::open_window(options, cx, |_, cx| cx.new(CatDeformer::new));
+
+        cx.activate(true);
+    });
 }
