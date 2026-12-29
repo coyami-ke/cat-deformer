@@ -3,11 +3,12 @@ use std::{
     fs::{self, File},
     io::{self, BufReader, BufWriter, Read, Write},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{AnimationTimeline, KeyFrame, Mesh2D, TimelineTrackData};
+use crate::model::{AnimationTimeline, ImageAsset, KeyFrame, Mesh2D, TimelineTrackData};
 
 pub const MESH2D_DEFAULT_GRID: u32 = 16;
 
@@ -87,6 +88,23 @@ impl From<serde_json::Error> for SaveError {
 impl From<io::Error> for SaveError {
     fn from(err: io::Error) -> Self {
         Self::Io(err)
+    }
+}
+impl fmt::Display for SaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Serialize(err) => write!(f, "failed to serialize project JSON: {err}"),
+            Self::Io(err) => write!(f, "failed to write project file: {err}"),
+        }
+    }
+}
+
+impl std::error::Error for SaveError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Serialize(err) => Some(err),
+            Self::Io(err) => Some(err),
+        }
     }
 }
 
@@ -171,10 +189,11 @@ impl std::error::Error for ProjectError {
 
 pub struct Project {
     pub mesh: Mesh2D,
-    pub adofai_level_file: String, // path to level.adofai
-    pub image_file: String,        // image.png (stored in the level's directory)
+    pub adofai_level_file: String, // level.adofai (stored in the project's directory)
+    pub image_file: String,        // image.png (stored in the project's directory)
     pub path_to_project: String,   // <level_dir>/<image_stem>.cat
     pub animation: AnimationTimeline,
+    pub image: ImageAsset,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -245,6 +264,14 @@ impl Project {
             .ok_or_else(|| ProjectError::InvalidUtf8Path(image_path.to_path_buf()))?
             .to_owned();
 
+        let level_file_os = level_path
+            .file_name()
+            .ok_or_else(|| ProjectError::MissingFileName(level_path.to_path_buf()))?;
+        let adofai_level_file = level_file_os
+            .to_str()
+            .ok_or_else(|| ProjectError::InvalidUtf8Path(level_path.to_path_buf()))?
+            .to_owned();
+
         let image_stem_os = image_path
             .file_stem()
             .ok_or_else(|| ProjectError::MissingFileStem(image_path.to_path_buf()))?;
@@ -257,7 +284,7 @@ impl Project {
             if !image_path.exists() {
                 return Err(ProjectError::SourceImageNotFound(image_path.to_path_buf()));
             }
-            fs::copy(image_path, &dest_image).map_err(|source| ProjectError::CopyImageFailed {
+            fs::copy(&image_path, &dest_image).map_err(|source| ProjectError::CopyImageFailed {
                 from: image_path.to_path_buf(),
                 to: dest_image.clone(),
                 source,
@@ -265,7 +292,7 @@ impl Project {
         }
 
         let path_to_project = directory
-            .join(format!("{image_stem}.cat"))
+            .join(format!("{image_stem}.catd"))
             .to_string_lossy()
             .into_owned();
 
@@ -276,7 +303,7 @@ impl Project {
 
         let image =
             image::load_from_memory(&buffer).map_err(|source| ProjectError::DecodeImageFailed {
-                path: dest_image,
+                path: dest_image.clone(),
                 source,
             })?;
 
@@ -287,9 +314,12 @@ impl Project {
             MESH2D_DEFAULT_GRID,
         );
 
+        let rgba = image.into_rgba8();
+        let (width, height) = &rgba.dimensions();
+
         Ok(Self {
             mesh,
-            adofai_level_file: path_to_adofai_level,
+            adofai_level_file: adofai_level_file,
             image_file,
             path_to_project,
             animation: AnimationTimeline {
@@ -297,9 +327,15 @@ impl Project {
                 fps: 5,
                 tracks: vec![],
             },
+            image: ImageAsset {
+                path: dest_image,
+                width: *width,
+                height: *height,
+                rgba: Arc::from(rgba.into_raw()),
+            },
         })
     }
-
+    /// Saves the current project.
     pub fn save(&self) -> Result<(), SaveError> {
         let dto = ProjectJsonDto::from_actual_project(self);
         let json = serde_json::to_string_pretty(&dto)?;
@@ -312,6 +348,8 @@ impl Project {
         writer.flush()?;
         Ok(())
     }
+
+    /// Reads a file, takes bytes from it and then deserializes it as an actual project.
     pub fn open(path: String) -> Result<Project, OpenError> {
         let project_path = Path::new(&path);
         let directory = project_path
@@ -331,7 +369,7 @@ impl Project {
         })?;
         let image =
             image::load_from_memory(&buffer).map_err(|source| OpenError::DecodeImageFailed {
-                path: image_path,
+                path: image_path.clone(),
                 source,
             })?;
 
@@ -342,7 +380,7 @@ impl Project {
             MESH2D_DEFAULT_GRID,
         );
 
-        let mut tracks: Vec<TimelineTrackData> = dto
+        let tracks: Vec<TimelineTrackData> = dto
             .animation
             .tracks
             .into_iter()
@@ -358,6 +396,9 @@ impl Project {
             })
             .collect();
 
+        let rgba = image.into_rgba8();
+        let (width, height) = &rgba.dimensions();
+
         Ok(Self {
             mesh,
             adofai_level_file: dto.adofai_level_file,
@@ -367,6 +408,12 @@ impl Project {
                 total_frames: dto.animation.total_frames,
                 fps: dto.animation.fps,
                 tracks,
+            },
+            image: ImageAsset {
+                path: image_path,
+                width: *width,
+                height: *height,
+                rgba: Arc::from(rgba.into_raw()),
             },
         })
     }

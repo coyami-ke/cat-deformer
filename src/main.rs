@@ -1,6 +1,9 @@
 use std::str::FromStr;
 
-use gpui::{AppContext, Bounds, Point, SharedString, Size, WindowBounds, WindowOptions, px, size};
+use gpui::{
+    AppContext, Bounds, Point, SharedString, Size, WindowBounds, WindowOptions, px, rgba, size,
+};
+use gpui_kit::component::Theme;
 
 use crate::{
     model::{Project, project},
@@ -20,7 +23,7 @@ fn main() {
         String::from_str(path_to_adofai).unwrap(),
         String::from_str(path_to_png).unwrap(),
     );
-    project.unwrap().save();
+    _ = project.unwrap().save();
 
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
@@ -48,7 +51,6 @@ fn main() {
             app_id: Some("CatDeformer".to_string()),
             ..Default::default()
         };
-
         gpui_kit::open_window(options, cx, |_, cx| cx.new(CatDeformer::new));
 
         cx.activate(true);

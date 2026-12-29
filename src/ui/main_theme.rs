@@ -16,3 +16,5 @@ pub const WINDOW_DEFAULT_HEIGHT: f32 = 800.0;
 pub const WINDOW_DEFAULT_WIDTH: f32 = 1400.0;
 
 pub const TIMELINE_TRACK_HEIGHT: f32 = 60.0;
+
+pub const TOP_MENU_TEXT_ACTIVE: u32 = 0x737c91ff;
