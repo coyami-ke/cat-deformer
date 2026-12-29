@@ -299,24 +299,20 @@ impl Render for CatDeformer {
                     (fitted, cached)
                 }
             },
-            |_bounds, (fitted, cached), window, _cx| {
-                if let (Some(rect), Some(image)) = (fitted, cached) {
+            |_bounds, (fitted, cached), window, _cx| match (fitted, cached) {
+                (Some(rect), Some(image)) => {
                     let _ =
                         window.paint_image(rect, rect, gpui::Corners::default(), image, 0, false);
                     let _ = window.paint_quad(gpui::PaintQuad {
                         bounds: rect,
                         corner_radii: Corners::all(px(0.0)),
                         background: Background::from(rgba(0x00000000)),
-                        border_widths: gpui::Edges {
-                            top: px(2.0),
-                            right: px(2.0),
-                            bottom: px(2.0),
-                            left: px(2.0),
-                        },
+                        border_widths: gpui::Edges::all(px(2.0)),
                         border_color: Hsla::white().opacity(0.05),
                         border_style: gpui::BorderStyle::Solid,
                     });
                 }
+                _ => {}
             },
         )
         .size_full();
@@ -328,7 +324,6 @@ impl Render for CatDeformer {
             .size_full()
             .min_w_0()
             .min_h_0()
-            .border_2()
             .border_color(Hsla::white())
             .on_mouse_down(
                 gpui::MouseButton::Left,
