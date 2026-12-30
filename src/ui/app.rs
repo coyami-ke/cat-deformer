@@ -210,7 +210,6 @@ impl Render for CatDeformer {
         let radius = px(main_theme::PANEL_CORNER_RADIUS);
         let header_h = px(main_theme::PANEL_HEADER_HEIGHT);
 
-        let bounds_for_canvas = Rc::clone(&self.image_bounds);
         let bounds_for_click = Rc::clone(&self.image_bounds);
 
         let (img_w, img_h) = self
@@ -218,8 +217,6 @@ impl Render for CatDeformer {
             .as_ref()
             .map(|p| (p.image.width as f32, p.image.height as f32))
             .unwrap_or((0.0, 0.0));
-
-        //println!("{}", self.image_bounds.get().unwrap_or_default()); // all zero, soo it means its always None
 
         let make_header = |title: &str| {
             div()
@@ -270,7 +267,7 @@ impl Render for CatDeformer {
             {
                 let bounds_for_canvas = Rc::clone(&self.image_bounds);
                 let cached = self.cached_image.clone();
-                move |bounds, window, _cx| {
+                move |bounds, _window, _cx| {
                     let fitted = if bounds.size.width > px(0.0)
                         && bounds.size.height > px(0.0)
                         && img_w > 0.0
@@ -349,7 +346,16 @@ impl Render for CatDeformer {
                     let img_x = ((click_x - x0) / w) * img_w;
                     let img_y = ((click_y - y0) / h) * img_h;
                     println!("coords: {img_x} {img_y}");
-                    // this.add_pin_point(img_x, img_y);
+                    this.add_pin_point(img_x, img_y);
+                    match &this.project {
+                        Some(project) => {
+                            for pin in &project.mesh.pin_points {
+                                println!("pin point: {}", pin.p)
+                            }
+                            println!();
+                        }
+                        None => {}
+                    }
                     cx.notify();
                 }),
             )
