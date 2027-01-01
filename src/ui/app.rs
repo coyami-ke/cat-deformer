@@ -12,9 +12,8 @@ use crate::{
 };
 use glam::Vec2;
 use gpui::{
-    Action, AppContext, Background, Context, Corners, Hsla, ImageSource, InteractiveElement,
-    IntoElement, KeyBinding, ParentElement, Pixels, Render, RenderImage,
-    StatefulInteractiveElement, Styled, StyledImage, actions, div, img, px, rgba,
+    Action, Background, Context, Corners, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Render, RenderImage, Styled, actions, div, px, rgba,
 };
 use gpui_kit::{
     base::StyledExt,
@@ -24,7 +23,6 @@ use gpui_kit::{
         menu::DropdownMenu,
         resizable::{h_resizable, resizable_panel, v_resizable},
     },
-    prelude::FluentBuilder,
 };
 use image::{Frame, RgbaImage};
 use rfd::FileDialog;
